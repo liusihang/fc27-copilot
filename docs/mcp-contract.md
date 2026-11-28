@@ -100,6 +100,8 @@ Searches local catalog data by text, exact card IDs, positions, overall range, a
 
 Reads the latest complete local club mirror. It can filter locations, card IDs, tradeability, and local protection state. Pagination uses an opaque cursor. `include_catalog=true` joins catalog facts.
 
+Each item includes `market_min_price` and `market_max_price` in coins from the EA item model when available. Both fields are `null` when the latest sync did not provide a usable range. These are listing bounds for the account's platform, collected during the existing sync.
+
 ### `FC27:squad_query`
 
 Reads current Ultimate Team squads directly through the authenticated Web App.

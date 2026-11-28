@@ -1,5 +1,5 @@
 CATALOG_SCHEMA_VERSION = "3"
-RUNTIME_SCHEMA_VERSION = "1"
+RUNTIME_SCHEMA_VERSION = "2"
 
 
 CATALOG_SCHEMA = r"""
@@ -216,6 +216,8 @@ CREATE TABLE club_items (
     tradeable INTEGER NOT NULL CHECK (tradeable IN (0, 1)),
     loan_uses_remaining INTEGER,
     acquisition_cost INTEGER,
+    market_min_price INTEGER,
+    market_max_price INTEGER,
     protected INTEGER NOT NULL DEFAULT 0 CHECK (protected IN (0, 1)),
     first_seen_at TEXT NOT NULL,
     last_seen_at TEXT NOT NULL,
