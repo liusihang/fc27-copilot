@@ -2,6 +2,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fc27.errors import FC27Error
 from fc27.execution import ExecutionService
@@ -34,6 +35,17 @@ def buy_action(action_id="a1", key="buy-1", price=1000, card_id=200):
         "trade_id": 900,
         "expected_card_ea_id": card_id,
         "max_price": price,
+    }
+
+
+def list_action(starting_bid, buy_now_price):
+    return {
+        "action_id": "list-1",
+        "idempotency_key": "list-1",
+        "type": "list_item",
+        "item_id": 10,
+        "starting_bid": starting_bid,
+        "buy_now_price": buy_now_price,
     }
 
 
@@ -201,20 +213,53 @@ class ExecutionServiceTest(unittest.TestCase):
         self.assertEqual(context.exception.code, "IDEMPOTENCY_CONFLICT")
 
     def test_list_item_requires_an_ordered_positive_price_band(self):
-        action = {
-            "action_id": "list-1",
-            "idempotency_key": "list-1",
-            "type": "list_item",
-            "item_id": 10,
-            "starting_bid": 800,
-            "buy_now_price": 700,
-        }
-        service = self.service(
-            policy(allowed_action_types=["list_item"]), lambda value: {"ok": True}
-        )
-        with self.assertRaises(FC27Error) as context:
-            service.execute(self.request(actions=[action]))
-        self.assertEqual(context.exception.code, "INVALID_ACTION")
+        calls = []
+        service = self.service(policy(allowed_action_types=["list_item"]), calls.append)
+        with self.runtime.connect() as connection:
+            connection.execute("UPDATE club_items SET protected = 0")
+        for start, buy_now in ((800, 700), (4700, 4700), (150, 4750), (100, 150), (150, 4700.5), (True, 4700)):
+            with self.subTest(start=start, buy_now=buy_now):
+                with self.assertRaises(FC27Error) as context:
+                    service.execute(self.request(actions=[list_action(start, buy_now)]))
+                self.assertEqual(context.exception.code, "INVALID_ACTION")
+        self.assertEqual(calls, [])
+        with self.runtime.connect() as connection:
+            self.assertEqual(connection.execute("SELECT COUNT(*) FROM action_batches").fetchone()[0], 0)
+
+    def test_list_item_price_steps_at_band_boundaries(self):
+        validate = ExecutionService._validate_listing_prices
+        for start, buy_now in (
+            (950, 1000), (1000, 1100), (9900, 10000), (10000, 10250),
+            (49750, 50000), (50000, 50500), (99500, 100000), (100000, 101000),
+        ):
+            with self.subTest(start=start, buy_now=buy_now):
+                validate(list_action(start, buy_now), {})
+        for buy_now in (975, 1050, 10100, 50250, 100500):
+            with self.subTest(buy_now=buy_now):
+                with self.assertRaises(FC27Error):
+                    validate(list_action(150, buy_now), {})
+
+    def test_list_item_applies_cached_item_limits_when_present(self):
+        validate = ExecutionService._validate_listing_prices
+        item = {"market_min_price": 300, "market_max_price": 5000}
+        validate(list_action(300, 5000), item)
+        validate(list_action(150, 5100), {"market_min_price": None, "market_max_price": None})
+        for start, buy_now in ((150, 4700), (300, 5100)):
+            with self.subTest(start=start, buy_now=buy_now):
+                with self.assertRaises(FC27Error) as context:
+                    validate(list_action(start, buy_now), item)
+                self.assertEqual(context.exception.details, item)
+
+    def test_list_item_replays_an_older_equal_price_batch_without_dispatching(self):
+        calls = []
+        service = self.service(policy(allowed_action_types=["list_item"]), calls.append)
+        with self.runtime.connect() as connection:
+            connection.execute("UPDATE club_items SET protected = 0")
+        request = self.request(actions=[list_action(4700, 4700)])
+        with patch.object(ExecutionService, "_validate_listing_prices", return_value=None):
+            self.assertFalse(service.execute(request)["replayed"])
+        self.assertTrue(service.execute(request)["replayed"])
+        self.assertEqual(len(calls), 1)
 
     def test_item_actions_require_a_current_tradeable_item(self):
         missing = {

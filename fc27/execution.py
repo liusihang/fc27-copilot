@@ -9,6 +9,7 @@ PURCHASE_TYPES = ("buy_now", "place_bid")
 ITEM_TYPES = ("list_item", "move_item")
 SBC_TYPES = ("save_sbc_squad", "submit_sbc")
 SQUAD_TYPES = ("set_active_squad", "save_squad", "save_squad_tactics")
+LISTING_PRICE_STEPS = ((1_000, 50), (10_000, 100), (50_000, 250), (100_000, 500))
 
 
 def utc_now():
@@ -313,8 +314,10 @@ class ExecutionService:
                     loan_uses = item.get("loan_uses_remaining")
                     if loan_uses is not None and int(loan_uses) >= 0:
                         self._policy_denied(f"Squad item {item_id} is a loan item.")
-            if action["type"] == "list_item" and not item["tradeable"]:
-                self._policy_denied(f"Item {item_id} is untradeable and cannot be listed.")
+            if action["type"] == "list_item":
+                if not item["tradeable"]:
+                    self._policy_denied(f"Item {item_id} is untradeable and cannot be listed.")
+                self._validate_listing_prices(action, item)
             if action["type"] in PURCHASE_TYPES:
                 amount = action["max_price"] if action["type"] == "buy_now" else action["bid"]
                 if amount > policy["maximum_single_purchase"]:
@@ -360,6 +363,29 @@ class ExecutionService:
         if tradepile_count + planned_tradepile_additions > policy["maximum_tradepile_usage"]:
             self._policy_denied(
                 "Batch would exceed maximum_tradepile_usage."
+            )
+
+    @staticmethod
+    def _validate_listing_prices(action, item):
+        starting_bid = action["starting_bid"]
+        buy_now_price = action["buy_now_price"]
+        if starting_bid >= buy_now_price:
+            raise FC27Error("INVALID_ACTION", "starting_bid must be lower than buy_now_price.")
+        for key in ("starting_bid", "buy_now_price"):
+            price = action[key]
+            step = next((step for maximum, step in LISTING_PRICE_STEPS if price <= maximum), 1_000)
+            if price < 150 or price % step:
+                raise FC27Error(
+                    "INVALID_ACTION",
+                    f"{key} must be at least 150 coins and follow {step}-coin increments at {price}.",
+                )
+        minimum = item.get("market_min_price")
+        maximum = item.get("market_max_price")
+        if minimum is not None and maximum is not None and not minimum <= starting_bid < buy_now_price <= maximum:
+            raise FC27Error(
+                "INVALID_ACTION",
+                f"Listing prices must be within the cached EA range of {minimum}–{maximum} coins.",
+                details={"market_min_price": minimum, "market_max_price": maximum},
             )
 
     @staticmethod
@@ -424,9 +450,8 @@ class ExecutionService:
                     f"list_item is missing required fields: {', '.join(missing)}.",
                 )
             for key in ("starting_bid", "buy_now_price"):
-                normalized[key] = int(normalized[key])
-                if normalized[key] <= 0:
-                    raise FC27Error("INVALID_ACTION", f"{key} must be positive.")
+                if type(normalized[key]) is not int or normalized[key] <= 0:
+                    raise FC27Error("INVALID_ACTION", f"{key} must be a positive integer.")
             if normalized["starting_bid"] > normalized["buy_now_price"]:
                 raise FC27Error(
                     "INVALID_ACTION", "starting_bid cannot exceed buy_now_price."
