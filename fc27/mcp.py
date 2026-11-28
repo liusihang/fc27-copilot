@@ -990,6 +990,22 @@ TOOLS = [
         },
     ),
     tool(
+        "sale_candidates",
+        "Rank owned tradeable cards outside the live active squad by estimated net proceeds. Uses the latest complete local inventory and one FUT.GG reference snapshot for the account's platform. Skips protected, loan and actively listed copies. Reports source times, unpriced cards and active listings. Does not refresh inventory, scan live listings, or modify the account.",
+        object_schema({
+            "limit": described(
+                {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+                "Maximum distinct card variants to return.",
+            ),
+        }),
+        {
+            "readOnlyHint": True,
+            "destructiveHint": False,
+            "idempotentHint": True,
+            "openWorldHint": True,
+        },
+    ),
+    tool(
         "content_query",
         "Read FC Season rewards, objectives across all FC Hub sections, or Evolutions. Use detailed to inspect task requirements, progress, rewards, or Evolution levels; filter section/state/text and check truncation for bounded lists. Seasons and objectives require an EA session; Evolution auto merges EA progress with FUT.GG definitions and reports incomplete sources. Does not claim rewards or start an Evolution. Use sbc_refresh/sbc_query for SBCs.",
         CONTENT_QUERY_SCHEMA,

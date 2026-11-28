@@ -91,7 +91,7 @@ Windows 使用 `.venv\Scripts\python.exe` 的绝对路径。JSON 中的反斜线
 
 客户端支持时将工具超时设为至少 **240 秒**。stdio 适配器请求超时为 240 秒，已有球员求解窗口为 180 秒。较高购买预算可能耗时更久，应逐级比较。保留 `execute_actions` 的人工批准提示。
 
-重新连接 MCP 后应发现 12 个工具。先调用 `status` 和 `catalog_query`，登录后检查 `club_query`。库存陈旧或同步报错时，再显式调用 `sync_club`。OpenClaw CLI 命令见[集成说明](openclaw.md)。
+重新连接 MCP 后应发现 13 个工具。先调用 `status` 和 `catalog_query`，登录后检查 `club_query`。库存陈旧或同步报错时，再显式调用 `sync_club`。OpenClaw CLI 命令见[集成说明](openclaw.md)。
 
 ## 5. 确认账户写操作
 

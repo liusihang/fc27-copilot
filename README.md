@@ -120,7 +120,7 @@ Queries and planning can come first. Account writes such as purchases, listings,
 
 ## MCP tools
 
-The server is named `FC27` and exposes 12 tools. Client-specific name prefixes may differ.
+The server is named `FC27` and exposes 13 tools. Client-specific name prefixes may differ.
 
 | Tool | Purpose |
 | --- | --- |
@@ -131,6 +131,7 @@ The server is named `FC27` and exposes 12 tools. Client-specific name prefixes m
 | `sync_club` | Refresh coins and inventory into the local account database. |
 | `market_search` | Obtain live EA listings and concrete trade IDs. |
 | `price_context` | Refresh reference prices and compare history, holdings, costs, and net proceeds. |
+| `sale_candidates` | Rank tradeable cards outside your active squad by estimated net proceeds. |
 | `content_query` | Read Season, objective, and Evolution content and progress. |
 | `sbc_query` | Read cached SBC sets, challenges, requirements, and status. |
 | `sbc_refresh` | Refresh current SBC state from the authenticated Web App. |

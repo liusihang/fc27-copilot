@@ -33,7 +33,13 @@ class FutggPriceClientTest(unittest.TestCase):
                 "s": [0, 0],
             },
         }
-        client = FutggPriceClient(base, payloads.__getitem__)
+        requests = []
+
+        def fetch(url):
+            requests.append(url)
+            return payloads[url]
+
+        client = FutggPriceClient(base, fetch)
         result = client.current_prices([100, 200, 300])
         by_key = {
             (row["card_ea_id"], row["platform"]): row for row in result["prices"]
@@ -45,6 +51,14 @@ class FutggPriceClientTest(unittest.TestCase):
         self.assertIsNone(by_key[(200, "ps5")]["price"])
         self.assertEqual(by_key[(200, "ps5")]["status"], "sbc")
         self.assertTrue(by_key[(200, "pc")]["is_extinct"])
+
+        requests.clear()
+        pc_only = client.current_prices(range(100, 250), platforms=("pc",))
+        self.assertEqual(requests, [
+            f"{base}/manifest.json", f"{base}/player-prices-index.v1.index.json",
+            f"{base}/player-prices-pc-dyn.v1.pc.json",
+        ])
+        self.assertEqual({row["platform"] for row in pc_only["prices"]}, {"pc"})
 
     def test_rejects_price_blob_with_wrong_slot_count(self):
         base = "https://prices.example/27"
@@ -141,6 +155,43 @@ class MarketServiceTest(unittest.TestCase):
 
     def tearDown(self):
         self.directory.cleanup()
+
+    def test_sale_candidates_exclude_active_listings_and_keep_other_copies(self):
+        observed_at = utc_now()
+        with self.runtime.connect() as connection:
+            connection.execute("UPDATE account_state SET last_full_sync_id = 1, last_full_sync_at = ?", (observed_at,))
+            connection.executemany(
+                """INSERT INTO club_items (
+                    item_id, card_ea_id, location, tradeable, protected, loan_uses_remaining,
+                    first_seen_at, last_seen_at, last_sync_id
+                ) VALUES (?, ?, ?, ?, ?, ?, 'now', 'now', 1)""",
+                [
+                    (3, 100, "club", 1, 0, -1),
+                    (4, 200, "club", 1, 1, None),
+                    (5, 300, "club", 0, 0, None),
+                    (6, 400, "club", 1, 0, 5),
+                    (7, 500, "club", 1, 0, None),
+                    (8, 600, "club", 1, 0, None),
+                    (9, 700, "tradepile", 1, 0, None),
+                ],
+            )
+            connection.execute("INSERT INTO trade_listings (trade_id, item_id, status, last_seen_at) VALUES (13, 9, 'active', 'old')")
+
+        service = MarketService(self.runtime)
+        with patch.object(service.client, "current_prices", return_value={
+            "observed_at": observed_at,
+            "prices": [{"card_ea_id": 100, "price": 1200}, {"card_ea_id": 700, "price": 1500}],
+        }) as fetch:
+            result = service.sale_candidates(self.runtime.sale_inventory(), {7}, 2)
+        fetch.assert_called_once()
+        self.assertEqual(set(fetch.call_args.args[0]), {100, 600, 700})
+        self.assertEqual([card["card_ea_id"] for card in result["candidates"]], [700, 100])
+        self.assertEqual(result["unpriced_card_count"], 1)
+        self.assertEqual(result["active_listings_excluded"], 1)
+        candidate = result["candidates"][1]
+        self.assertEqual(candidate["item_id"], 2)
+        self.assertEqual(candidate["eligible_copies"], 2)
+        self.assertEqual(candidate["active_listing_count"], 1)
 
     def test_persists_only_changes_and_returns_holdings_tax_and_profit(self):
         client = FakePriceClient(

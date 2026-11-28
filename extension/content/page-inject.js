@@ -1475,7 +1475,7 @@
     };
   }
 
-  async function loadSquadList(detail = 'summary', requestedSquadId = null) {
+  async function loadSquadList(detail = 'summary', requestedSquadId = null, activeOnly = false) {
     const appServices = requireWebAppServices();
     appServices.Squad.resetSquadsCache?.();
     const response = await observeOnce(appServices.Squad.requestSquadList());
@@ -1483,13 +1483,16 @@
     const listed = collectionValues(payload.squads);
     const activeSquadId = readValue(payload, ['activeSquadId'])
       ?? appServices.Squad.getActiveSquadId?.();
+    const squadIdFilter = activeOnly ? activeSquadId : requestedSquadId;
     let selected = listed;
-    if (requestedSquadId !== null && requestedSquadId !== undefined) {
+    if (activeOnly || squadIdFilter != null) {
       selected = listed.filter(
-        (squad) => String(readValue(squad, ['id', 'squadId'], ['getId'])) === String(requestedSquadId)
+        (squad) => squadIdFilter != null
+          && String(readValue(squad, ['id', 'squadId'], ['getId'])) === String(squadIdFilter)
       );
       if (!selected.length) {
-        throw Object.assign(new Error(`Squad ${requestedSquadId} was not found.`), {
+        const message = activeOnly ? 'The active squad was not found.' : `Squad ${squadIdFilter} was not found.`;
+        throw Object.assign(new Error(message), {
           code: 'SQUAD_NOT_FOUND',
         });
       }
@@ -1513,7 +1516,7 @@
       max_squads: appServices.Squad.getMaxSquads?.() ?? null,
       list_full: Boolean(payload.listFull),
       squads,
-      catalog: detail === 'detailed' && catalogSquad
+      catalog: detail === 'detailed' && catalogSquad && !activeOnly
         ? squadTacticsCatalog(appServices, catalogSquad)
         : null,
       status: response.status ?? null,
@@ -1737,7 +1740,8 @@
     async getSquads(params = {}) {
       return loadSquadList(
         params.detail === 'detailed' ? 'detailed' : 'summary',
-        params.squad_id ?? null
+        params.squad_id ?? null,
+        params.active_only === true
       );
     },
 

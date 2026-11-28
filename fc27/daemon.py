@@ -324,6 +324,34 @@ class FC27Daemon:
                     raw = self._browser_tool("getSbcSets", {})
                     data = service.capture_sets(raw, include_raw=include_raw)
                 return self._envelope("ea_webapp", data)
+            if name == "sale_candidates":
+                limit = arguments.get("limit", 5)
+                if type(limit) is not int or not 1 <= limit <= 20:
+                    raise FC27Error("INVALID_LIMIT", "limit must be an integer from 1 to 20.")
+                with self._execution_lock:
+                    runtime = self.accounts.active
+                    if runtime is None:
+                        raise FC27Error(
+                            "ACCOUNT_NOT_INITIALIZED",
+                            "Sale candidates require a complete local club sync.",
+                            recovery="Run FC27:sync_club after signing in.",
+                        )
+                    inventory = runtime.sale_inventory()
+                    excluded = set(self._active_squad_item_ids())
+                excluded.update(self.policy.load()["protected_item_ids"])
+                data = MarketService(runtime).sale_candidates(inventory, excluded, limit)
+                if data["candidates"]:
+                    card_ids = [candidate["card_ea_id"] for candidate in data["candidates"]]
+                    catalog = self.catalog.query({"card_ea_ids": card_ids, "detail": "summary"})
+                    by_id = {card["card_ea_id"]: card for card in catalog["cards"]}
+                    for candidate in data["candidates"]:
+                        card = by_id.get(candidate["card_ea_id"], {})
+                        candidate.update({
+                            key: card.get(key) for key in ("common_name", "overall", "rarity_name")
+                        })
+                result = self._envelope("ea_webapp_and_futgg", data)
+                result["meta"]["club_sync_id"] = data["inventory_sync_id"]
+                return result
             if name == "price_context":
                 if not self.accounts.active:
                     raise FC27Error(
@@ -550,14 +578,16 @@ class FC27Daemon:
         if not self.bridge.health()["connected"]:
             raise FC27Error(
                 "EA_SESSION_REQUIRED",
-                "SBC solving requires a fresh active-squad read from the authenticated Web App.",
+                "A fresh active-squad read requires the authenticated Web App.",
                 retryable=True,
                 recovery="Open the FC27 Web App and sign in; the extension connects automatically.",
             )
         options = self.squads.validate_arguments(
             {"selection": "active", "detail": "detailed", "include_options": False}
         )
-        raw = self._browser_tool("getSquads", {"detail": "detailed", "squad_id": None})
+        raw = self._browser_tool(
+            "getSquads", {"detail": "detailed", "squad_id": None, "active_only": True}
+        )
         normalized = self.squads.normalize(raw, options)
         item_ids = {
             int((slot.get("item") or {}).get("item_id"))

@@ -127,6 +127,12 @@ Searches current EA listings for one explicit `card_ea_id` and bounded price ran
 
 Refreshes current FUT.GG reference prices and records changed values locally. Returns that snapshot, locally collected history, prior EA scans, holdings, listed count, recent acquisition costs, EA tax, and deterministic net-profit calculations for explicit card IDs. Local history is not a full historical provider dataset; reference prices do not prove a live listing or future sale.
 
+### `FC27:sale_candidates`
+
+Returns up to five distinct card variants by default (`limit` accepts 1–20), ranked by estimated proceeds after the 5% market fee. It uses the latest complete local inventory and one live active-squad read to exclude the starting eleven, substitutes, and reserves. It also excludes protected, loan and actively listed copies. If another copy of a candidate is already listed, `active_listing_count` reports it.
+
+The response contains exact owned item IDs, the account platform, inventory and price observation times, and unpriced-card counts. The bridge fetches the EA squad list and only the active squad's details. A single FUT.GG snapshot retrieves the manifest, price index, and the account's platform price blob. This tool does not run a club sync, search live listings, or write to the EA account. Review the inventory timestamp and use `market_search` for a current listing comparison when needed.
+
 ### `FC27:content_query`
 
 Discovers FC Season levels, objective groups, or Evolution slots through one bounded list interface.
