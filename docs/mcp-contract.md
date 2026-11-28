@@ -203,6 +203,8 @@ Before every new batch the Agent must show exact targets, players, limits, and i
 
 Supported action types include `buy_now`, `place_bid`, `list_item`, `move_item`, `relist_all`, `clear_sold`, `save_sbc_squad`, `submit_sbc`, `set_active_squad`, `save_squad`, and `save_squad_tactics`.
 
+For a new `list_item` batch, the daemon checks that the start price is below the Buy Now price and both prices follow EA coin increments. It also checks the item's EA listing range if the current club mirror has both limits. These checks use the existing batch data and require no additional browser bridge or EA requests. EA can still reject a listing if the range changed after the last sync.
+
 Squad action fields follow the current Web App contract:
 
 - `set_active_squad`: `squad_id`, `expected_squad_hash`.
