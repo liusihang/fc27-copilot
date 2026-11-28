@@ -3,6 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from fc27.actions import ActionDispatcher
 from fc27.daemon import FC27Daemon
@@ -203,9 +204,10 @@ class MCPTest(unittest.TestCase):
     def test_tools_list_contains_exact_catalog(self):
         response = self.daemon.mcp.handle({"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}})
         names = [tool["name"] for tool in response["result"]["tools"]]
-        self.assertEqual(len(TOOLS), 12)
+        self.assertEqual(len(TOOLS), 13)
         self.assertEqual(names, [tool["name"] for tool in TOOLS])
         self.assertIn("sbc_refresh", names)
+        self.assertIn("sale_candidates", names)
         self.assertNotIn("catalog_refresh", names)
 
     def test_content_query_schema_exposes_season_sections_and_states(self):
@@ -220,6 +222,32 @@ class MCPTest(unittest.TestCase):
         self.assertIn("my_evolutions", by_type["evolution"]["section"]["enum"])
         self.assertIn("claimable", by_type["season"]["state"]["enum"])
         self.assertNotIn("sbc", by_type)
+
+    def test_sale_candidates_uses_one_live_squad_read_and_one_price_snapshot(self):
+        self.daemon.bridge = IdentityBridge()
+        self.assertTrue(self.daemon.call_tool("sync_club", {})["ok"])
+        with self.daemon.accounts.active.connect() as connection:
+            connection.executemany(
+                """INSERT INTO club_items (
+                    item_id, card_ea_id, location, tradeable, first_seen_at, last_seen_at, last_sync_id
+                ) VALUES (?, ?, 'club', 1, 'now', 'now', 1)""",
+                [(100, 201), (101, 200)],
+            )
+        price_snapshot = {
+            "observed_at": "2026-09-18T11:00:00Z",
+            "prices": [{"card_ea_id": 200, "price": 1000}],
+        }
+        with patch.object(self.daemon.bridge, "call", wraps=self.daemon.bridge.call) as bridge:
+            with patch("fc27.market.FutggPriceClient.current_prices", return_value=price_snapshot) as prices:
+                result = self.daemon.call_tool("sale_candidates", {})
+        bridge.assert_called_once_with("getSquads", {"detail": "detailed", "squad_id": None, "active_only": True})
+        prices.assert_called_once()
+        self.assertEqual(list(prices.call_args.args[0]), [200])
+        self.assertEqual(prices.call_args.kwargs, {"platforms": ("ps5",)})
+        self.assertTrue(result["ok"])
+        candidate = result["data"]["candidates"][0]
+        self.assertEqual((candidate["item_id"], candidate["common_name"]), (101, "Player"))
+        self.assertEqual(candidate["estimated_net_proceeds"], 950)
 
     def test_squad_query_schema_and_live_result(self):
         tool = next(value for value in TOOLS if value["name"] == "squad_query")

@@ -28,7 +28,7 @@ openclaw mcp status
 openclaw mcp probe FC27
 ```
 
-The probe should discover 12 tools. Use `status` and `catalog_query` for the first read-only checks, then inspect `club_query` after logging in to the Web App. Tool prefixes are assigned by the client; the server publishes unprefixed names such as `catalog_query`.
+The probe should discover 13 tools. Use `status` and `catalog_query` for the first read-only checks, then inspect `club_query` after logging in to the Web App. Tool prefixes are assigned by the client; the server publishes unprefixed names such as `catalog_query`.
 
 ## Optional macOS service
 

@@ -439,6 +439,36 @@ class RuntimeDB:
             connection.commit()
         return {"inserted": inserted, "unchanged": unchanged}
 
+    def sale_inventory(self):
+        with self.connect() as connection:
+            connection.execute("BEGIN")
+            account = connection.execute(
+                """SELECT platform, last_full_sync_id, last_full_sync_at
+                   FROM account_state WHERE persona_id = ?""",
+                (self.persona_id,),
+            ).fetchone()
+            if account is None or account["last_full_sync_id"] is None:
+                raise FC27Error(
+                    "CLUB_SYNC_REQUIRED",
+                    "Sale candidates require a complete local club sync.",
+                    recovery="Run FC27:sync_club after signing in.",
+                )
+            items = connection.execute(
+                """SELECT ci.item_id, ci.card_ea_id, ci.location, ci.protected,
+                          active.item_id IS NOT NULL AS active_listing
+                   FROM club_items ci
+                   LEFT JOIN (
+                       SELECT DISTINCT item_id FROM trade_listings
+                       WHERE last_seen_at = ?
+                         AND LOWER(status) NOT IN ('expired', 'closed', 'sold', 'inactive')
+                   ) active ON ci.location = 'tradepile' AND active.item_id = ci.item_id
+                   WHERE ci.tradeable = 1 AND ci.location IN ('club', 'tradepile')
+                     AND (ci.loan_uses_remaining IS NULL OR ci.loan_uses_remaining = -1)
+                   ORDER BY ci.item_id""",
+                (account["last_full_sync_at"],),
+            ).fetchall()
+        return {**dict(account), "items": [dict(item) for item in items]}
+
     def price_facts(self, card_ea_ids, history_since):
         card_ea_ids = [int(value) for value in card_ea_ids]
         placeholders = ",".join("?" for _ in card_ea_ids)

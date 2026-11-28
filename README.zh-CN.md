@@ -120,7 +120,7 @@ npm run build:extension
 
 ## MCP 工具
 
-服务器名称为 `FC27`，共提供 12 个工具。不同客户端添加的工具名称前缀可能不同。
+服务器名称为 `FC27`，共提供 13 个工具。不同客户端添加的工具名称前缀可能不同。
 
 | 工具 | 用途 |
 | --- | --- |
@@ -131,6 +131,7 @@ npm run build:extension
 | `sync_club` | 将金币和库存状态刷新到本地账户数据库。 |
 | `market_search` | 获取 EA 实时挂牌信息及具体交易 ID。 |
 | `price_context` | 刷新参考价格，比较历史观察、库存、成本和净收入。 |
+| `sale_candidates` | 按预计净收入列出当前阵容之外可交易的球员卡。 |
 | `content_query` | 获取通行证、任务及进化内容和进度。 |
 | `sbc_query` | 读取缓存中的 SBC 集合、挑战、要求和状态。 |
 | `sbc_refresh` | 从已登录的 Web App 刷新当前 SBC 状态。 |

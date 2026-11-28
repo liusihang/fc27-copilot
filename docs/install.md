@@ -91,7 +91,7 @@ On Windows, use the absolute path to `.venv\Scripts\python.exe`. JSON backslashe
 
 Set the client tool timeout to at least **240 seconds** when supported. The stdio adapter uses a 240-second request timeout; the owned-only solver has a 180-second window. Positive purchase budgets can take longer, so compare them incrementally. Keep approval prompts enabled for `execute_actions`.
 
-Reload the MCP connection. It should discover 12 tools. Begin with `status` and `catalog_query`; after login, inspect `club_query`. Use `sync_club` explicitly when the mirror is stale or reports a synchronization error. OpenClaw CLI commands are in the [integration guide](openclaw.md).
+Reload the MCP connection. It should discover 13 tools. Begin with `status` and `catalog_query`; after login, inspect `club_query`. Use `sync_club` explicitly when the mirror is stale or reports a synchronization error. OpenClaw CLI commands are in the [integration guide](openclaw.md).
 
 ## 5. Confirm account writes
 

@@ -39,14 +39,13 @@ class FutggPriceClient:
         self.base_url = base_url.rstrip("/")
         self.fetch_json = fetch_json or self._fetch_json
 
-    def current_prices(self, card_ea_ids):
+    def current_prices(self, card_ea_ids, *, platforms=PLATFORMS):
         card_ea_ids = sorted({int(value) for value in card_ea_ids})
         manifest = self.fetch_json(f"{self.base_url}/manifest.json")
         version = manifest.get("_version", 1)
         names = {
             "index": "player-prices-index",
-            "ps5": "player-prices-ps5-dyn",
-            "pc": "player-prices-pc-dyn",
+            **{platform: f"player-prices-{platform}-dyn" for platform in platforms},
         }
         missing_manifest_keys = [name for name in names.values() if not manifest.get(name)]
         if missing_manifest_keys:
@@ -65,7 +64,7 @@ class FutggPriceClient:
         }
         price_index = self._build_index(blobs["index"])
         expected_slots = len(price_index)
-        for platform in PLATFORMS:
+        for platform in platforms:
             prices = blobs[platform].get("p")
             statuses = blobs[platform].get("s")
             if (
@@ -95,7 +94,7 @@ class FutggPriceClient:
                 missing_card_ea_ids.append(card_ea_id)
                 continue
             token_cost = self._dict_lookup(blobs["index"].get("tkn"), card_ea_id)
-            for platform in PLATFORMS:
+            for platform in platforms:
                 raw_price = blobs[platform]["p"][position]
                 status_code = int(blobs[platform]["s"][position])
                 price = int(raw_price) if raw_price else None
@@ -116,11 +115,7 @@ class FutggPriceClient:
         return {
             "observed_at": observed_at,
             "manifest_version": version,
-            "hashes": {
-                "index": manifest[names["index"]],
-                "ps5": manifest[names["ps5"]],
-                "pc": manifest[names["pc"]],
-            },
+            "hashes": {key: manifest[name] for key, name in names.items()},
             "price_index_count": expected_slots,
             "prices": rows,
             "missing_card_ea_ids": missing_card_ea_ids,
@@ -174,6 +169,55 @@ class MarketService:
     def __init__(self, runtime, client=None):
         self.runtime = runtime
         self.client = client or FutggPriceClient()
+
+    def sale_candidates(self, inventory, excluded_item_ids, limit):
+        platform = inventory["platform"]
+        listed = Counter(
+            item["card_ea_id"] for item in inventory["items"] if item["active_listing"]
+        )
+        copies = {}
+        for item in inventory["items"]:
+            if item["item_id"] in excluded_item_ids or item["protected"] or item["active_listing"]:
+                continue
+            copies.setdefault(item["card_ea_id"], []).append(item)
+
+        prices = {}
+        price_observed_at = None
+        if copies:
+            snapshot = self.client.current_prices(copies, platforms=(platform,))
+            price_observed_at = snapshot["observed_at"]
+            prices = {
+                row["card_ea_id"]: row["price"]
+                for row in snapshot["prices"] if (row["price"] or 0) > 0
+            }
+
+        ranked = sorted(prices, key=lambda card_id: (-prices[card_id], card_id))
+        candidates = []
+        for card_id in ranked[:limit]:
+            item = copies[card_id][0]
+            gross = prices[card_id]
+            net = self._net_result(gross, 0)
+            candidates.append({
+                "card_ea_id": card_id,
+                "item_id": item["item_id"],
+                "location": item["location"],
+                "eligible_copies": len(copies[card_id]),
+                "active_listing_count": listed[card_id],
+                "reference_price": gross,
+                "estimated_net_proceeds": net["net_sale_proceeds"],
+            })
+        return {
+            "platform": platform,
+            "inventory_sync_id": inventory["last_full_sync_id"],
+            "inventory_observed_at": inventory["last_full_sync_at"],
+            "price_source": "FUT.GG",
+            "price_observed_at": price_observed_at,
+            "tax_rate": 0.05,
+            "eligible_card_count": len(copies),
+            "unpriced_card_count": len(copies) - len(prices),
+            "active_listings_excluded": sum(listed.values()),
+            "candidates": candidates,
+        }
 
     def price_context(self, card_ea_ids, history_hours=72):
         card_ea_ids = sorted({int(value) for value in card_ea_ids})
