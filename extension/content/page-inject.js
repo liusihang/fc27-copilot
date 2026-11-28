@@ -284,6 +284,7 @@
   }
 
   function serializeItem(item) {
+    const priceLimits = item?.getPriceLimits?.();
     return {
       item_id: Number(readValue(item, ['id', 'itemId'], ['getId'])),
       card_ea_id: Number(readValue(item, ['definitionId', 'defId'], ['getDefinitionId'])),
@@ -296,6 +297,8 @@
       tradeable: typeof item?.isTradeable === 'function' ? Boolean(item.isTradeable()) : !Boolean(item?.untradeable),
       loan_uses_remaining: readValue(item, ['loans']),
       acquisition_cost: readValue(item, ['lastSalePrice']),
+      market_min_price: priceLimits?.minimum ?? null,
+      market_max_price: priceLimits?.maximum ?? null,
       item_type: readValue(item, ['itemType', 'type']),
     };
   }

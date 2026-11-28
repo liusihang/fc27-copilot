@@ -1,10 +1,12 @@
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from fc27.errors import FC27Error
 from fc27.runtime import RuntimeManager
+from fc27.schema import RUNTIME_SCHEMA
 
 
 class RuntimeManagerTest(unittest.TestCase):
@@ -49,6 +51,27 @@ class RuntimeManagerTest(unittest.TestCase):
         )
         restored = RuntimeManager(Path(self.directory.name) / "accounts")
         self.assertEqual(restored.status()["persona_id"], "123")
+
+    def test_migrates_v1_on_restore_without_losing_owned_items(self):
+        path = self.manager.accounts_root / "123" / "runtime.sqlite"
+        path.parent.mkdir(parents=True)
+        with closing(sqlite3.connect(path)) as connection, connection:
+            old_schema = RUNTIME_SCHEMA.replace("    market_min_price INTEGER,\n", "").replace(
+                "    market_max_price INTEGER,\n", ""
+            )
+            connection.executescript(old_schema)
+            connection.execute("INSERT INTO runtime_meta VALUES ('schema_version', '1')")
+            connection.execute("INSERT INTO account_state (persona_id, platform) VALUES ('123', 'pc')")
+            connection.execute("INSERT INTO sync_runs (sync_id, kind, started_at, status) VALUES (1, 'test', 'today', 'complete')")
+            connection.execute("""INSERT INTO club_items
+                (item_id, card_ea_id, location, tradeable, protected, first_seen_at, last_seen_at, last_sync_id)
+                VALUES (100, 200, 'club', 1, 1, 'today', 'today', 1)""")
+
+        restored = RuntimeManager(self.manager.accounts_root)
+        item = restored.active.query_items({})["items"][0]
+        self.assertEqual((item["item_id"], item["protected"]), (100, 1))
+        self.assertIsNone(item["market_min_price"])
+        self.assertIsNone(item["market_max_price"])
 
     def test_does_not_guess_when_multiple_personas_exist(self):
         self.manager.activate({"persona_id": "123", "platform": "pc"})

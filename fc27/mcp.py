@@ -773,7 +773,7 @@ TOOLS = [
     ),
     tool(
         "club_query",
-        "Read a page of the latest complete local inventory across club, SBC storage, unassigned items, and Tradepile. Use to resolve exact owned item_id values, locations, tradeability, protection state, and optional catalog facts; one card_ea_id may have multiple owned copies. Follow cursor until the filtered total is covered. This is a cache read, not an EA refresh; use sync_club if the mirror is stale.",
+        "Read a page of the latest complete local inventory across club, SBC storage, unassigned items, and Tradepile. Use to resolve exact owned item_id values, locations, tradeability, protection state, optional catalog facts, and EA listing limits (market_min_price and market_max_price, null when unavailable); one card_ea_id may have multiple owned copies. Follow cursor until the filtered total is covered. This is a cache read, not an EA refresh; use sync_club if the mirror is stale.",
         object_schema(
             {
                 "locations": described(

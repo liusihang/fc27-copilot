@@ -225,6 +225,8 @@ class RuntimeDB:
                         ("tradeable", 1 if item["tradeable"] else 0),
                         ("loan_uses_remaining", item.get("loan_uses_remaining")),
                         ("acquisition_cost", acquisition_cost),
+                        ("market_min_price", item.get("market_min_price")),
+                        ("market_max_price", item.get("market_max_price")),
                     )
                     if old[key] != value
                 }
@@ -297,14 +299,17 @@ class RuntimeDB:
                     """INSERT INTO club_items(
                          item_id, card_ea_id, location, tradeable,
                          loan_uses_remaining, acquisition_cost, protected,
+                         market_min_price, market_max_price,
                          first_seen_at, last_seen_at, last_sync_id
-                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                        ON CONFLICT(item_id) DO UPDATE SET
                          card_ea_id = excluded.card_ea_id,
                          location = excluded.location,
                          tradeable = excluded.tradeable,
                          loan_uses_remaining = excluded.loan_uses_remaining,
                          acquisition_cost = excluded.acquisition_cost,
+                         market_min_price = excluded.market_min_price,
+                         market_max_price = excluded.market_max_price,
                          last_seen_at = excluded.last_seen_at,
                          last_sync_id = excluded.last_sync_id""",
                     (
@@ -315,6 +320,8 @@ class RuntimeDB:
                         item.get("loan_uses_remaining"),
                         acquisition_cost,
                         protected,
+                        item.get("market_min_price"),
+                        item.get("market_max_price"),
                         first_seen_at,
                         observed_at,
                         sync_id,
@@ -2328,16 +2335,25 @@ class RuntimeDB:
         return value
 
     def _validate_schema(self, connection):
+        version_query = "SELECT value FROM runtime_meta WHERE key = 'schema_version'"
         try:
-            version = connection.execute(
-                "SELECT value FROM runtime_meta WHERE key = 'schema_version'"
-            ).fetchone()
+            version = connection.execute(version_query).fetchone()
         except sqlite3.OperationalError as error:
             raise FC27Error(
                 "RUNTIME_SCHEMA_INVALID",
                 f"Runtime database schema is missing required tables: {error}",
                 recovery="Move the invalid database aside and create a new Persona runtime database.",
             ) from error
+        if version is not None and version[0] == "1":
+            connection.execute("BEGIN IMMEDIATE")
+            version = connection.execute(version_query).fetchone()
+            if version is not None and version[0] == "1":
+                connection.execute("ALTER TABLE club_items ADD COLUMN market_min_price INTEGER")
+                connection.execute("ALTER TABLE club_items ADD COLUMN market_max_price INTEGER")
+                connection.execute(
+                    "UPDATE runtime_meta SET value = '2' WHERE key = 'schema_version'"
+                )
+                version = connection.execute(version_query).fetchone()
         if version is None or version[0] != RUNTIME_SCHEMA_VERSION:
             raise FC27Error(
                 "RUNTIME_SCHEMA_INVALID",

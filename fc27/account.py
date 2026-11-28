@@ -213,6 +213,10 @@ class AccountReader:
         tradeable = item.get("tradeable")
         if tradeable is None:
             tradeable = not bool(item.get("untradeable"))
+        minimum = item.get("market_min_price", item.get("marketDataMinPrice"))
+        maximum = item.get("market_max_price", item.get("marketDataMaxPrice"))
+        if type(minimum) is not int or type(maximum) is not int or not 0 < minimum <= maximum:
+            minimum = maximum = None
         return {
             "item_id": int(item_id),
             "card_ea_id": int(card_ea_id),
@@ -220,6 +224,8 @@ class AccountReader:
             "tradeable": bool(tradeable),
             "loan_uses_remaining": item.get("loan_uses_remaining", item.get("loans")),
             "acquisition_cost": item.get("acquisition_cost", item.get("lastSalePrice")),
+            "market_min_price": minimum,
+            "market_max_price": maximum,
             "item_type": item.get("item_type", item.get("itemType")),
         }
 

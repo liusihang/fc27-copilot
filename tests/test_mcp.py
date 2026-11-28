@@ -509,6 +509,49 @@ class MCPTest(unittest.TestCase):
         self.assertEqual(account["club_name"], "Fixture Club")
         self.assertEqual(account["coin_balance"], 5000)
 
+    def test_sync_preserves_ea_listing_limits_for_cached_club_queries(self):
+        class PriceLimitsBridge(IdentityBridge):
+            minimum = 150
+
+            def call(self, method, params):
+                if method == "getClubPage":
+                    return {"ok": True, "data": {"retrievedAll": True, "itemData": [
+                        {"item_id": 100, "card_ea_id": 200, "market_min_price": self.minimum,
+                         "market_max_price": 5000},
+                        {"item_id": 101, "card_ea_id": 200, "market_min_price": 0,
+                         "market_max_price": 0},
+                    ]}}
+                if method == "getTradepile":
+                    return {"ok": True, "data": {"auctionInfo": [{"itemData": {
+                        "item_id": 102, "card_ea_id": 200, "market_min_price": 300,
+                        "market_max_price": 10000,
+                    }}]}}
+                return super().call(method, params)
+
+        bridge = PriceLimitsBridge()
+        self.daemon.bridge = bridge
+        self.assertTrue(self.daemon.call_tool("sync_club", {})["ok"])
+        self.daemon.bridge = None
+        cached = self.daemon.call_tool("club_query", {"include_catalog": False})
+        self.assertEqual(
+            [(item["location"], item["market_min_price"], item["market_max_price"])
+             for item in cached["data"]["items"]],
+            [("club", 150, 5000), ("club", None, None), ("tradepile", 300, 10000)],
+        )
+
+        self.daemon.bridge = bridge
+        bridge.minimum = 200
+        updated = self.daemon.call_tool("sync_club", {})
+        self.assertTrue(updated["data"]["changed"])
+        cached = self.daemon.call_tool("club_query", {"include_catalog": False})
+        self.assertEqual(cached["data"]["items"][0]["market_min_price"], 200)
+
+        bridge.minimum = None
+        self.assertTrue(self.daemon.call_tool("sync_club", {})["ok"])
+        item = self.daemon.call_tool("club_query", {"include_catalog": False})["data"]["items"][0]
+        self.assertIsNone(item["market_min_price"])
+        self.assertIsNone(item["market_max_price"])
+
     def test_status_reports_public_session_and_observe_policy(self):
         self.daemon.bridge = IdentityBridge()
         result = self.daemon.call_tool("status", {})
